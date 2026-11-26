@@ -7,4 +7,20 @@
     <string name="add_podcast">Add Podcast</string>
     <string name="rss_feed_url">RSS Feed URL</string>
     <string name="subscribe">Subscribe</string>
+
+    <!-- Colour key under the strip shown while an episode plays -->
+    <string name="audio_strip_speech">Speech</string>
+    <string name="audio_strip_music">Music</string>
+    <string name="audio_strip_both">Speech + Music</string>
+
+    <!-- Scrolling strip shown while an episode plays -->
+    <string name="audio_scroller_description">The five minutes before and after the current position, tap to jump to that moment</string>
+    <string name="audio_scroller_tap_hint">tap to jump</string>
+
+    <!-- Skip Ads button, shown while an episode plays and the audio ahead has been classified -->
+    <string name="skip_ads_label">Skip Ads</string>
+    <string name="skip_ads_detail">skip to %1$s, skipping %2$s</string>
+    <string name="skip_ads_ends_episode">ends the episode</string>
+    <string name="skip_ads_description">Skip over the ad break ahead and resume at %1$s</string>
+    <string name="skip_ads_end_description">Skip the rest of this episode and stop playback</string>
 </resources>

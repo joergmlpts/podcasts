@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 
 class EpisodeViewModel(
     private val podcastId: String,
-    private val repository: PodcastRepository
+    private val repository: PodcastRepository,
 ) : ViewModel() {
 
     val podcast: StateFlow<PodcastEntity?> = repository.getPodcastByIdFlow(podcastId)
@@ -47,6 +47,17 @@ class EpisodeViewModel(
             _isRefreshing.value = true
             try {
                 repository.refreshPodcast(podcastId)
+                // The listener is looking at this podcast's episode list right now, so whatever the
+                // feed has to offer is already on screen - and if this refresh could not reach the
+                // feed, nothing new appeared either way. Consume the flag that makes the podcast's
+                // card pulse in the grid, so going back there does not announce episodes the listener
+                // has already seen.
+                //
+                // Unconditional, deliberately: an indicator left by an earlier update is answered by
+                // reading this podcast's episodes now, whether or not this particular refresh found
+                // anything. The refresh button is the only way to re-read a podcast from this screen,
+                // so a pulse that survives it has nothing left to clear it.
+                repository.markPodcastAsRead(podcastId)
             } finally {
                 _isRefreshing.value = false
             }
@@ -87,7 +98,7 @@ class EpisodeViewModel(
 
     class Factory(
         private val podcastId: String,
-        private val repository: PodcastRepository
+        private val repository: PodcastRepository,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

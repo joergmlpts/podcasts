@@ -95,6 +95,12 @@ dependencies {
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.coroutines.android)
 
+    // On-device inference: LiteRT runtime bundled in the APK so the speech/music
+    // classifier runs on any device, with or without Google Play services. No GPU accelerator
+    // artifact: YAMNet's STFT/RFFT ops are unsupported by the GPU delegate, which aborts the
+    // process natively when it tries to compile them.
+    implementation(libs.litert)
+
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -103,6 +109,12 @@ dependencies {
     testImplementation(libs.org.json)
     testImplementation(libs.kxml2)
     testImplementation(libs.xmlpull)
+
+    // Instrumented tests: run in the app process so the benchmark can read the app's private
+    // storage and its real Room database. No espresso - this test drives no UI.
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
 
     debugImplementation(libs.androidx.ui.tooling)
 }

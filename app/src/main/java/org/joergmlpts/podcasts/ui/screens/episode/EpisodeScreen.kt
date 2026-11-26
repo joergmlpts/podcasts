@@ -84,6 +84,8 @@ fun EpisodeScreen(
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
     onForward30s: () -> Unit,
+    onSkipAds: () -> Unit,
+    onSeekTo: (positionMs: Long) -> Unit,
     onOpenSpeedSheet: () -> Unit,
     onStopPlayback: () -> Unit,
     onPlayEpisode: (EpisodeEntity, PodcastEntity) -> Unit,
@@ -169,6 +171,8 @@ fun EpisodeScreen(
                         onTogglePlayPause = onTogglePlayPause,
                         onRewind15s = onRewind15s,
                         onForward30s = onForward30s,
+                        onSkipAds = onSkipAds,
+                        onSeekTo = onSeekTo,
                         onOpenSpeedSheet = onOpenSpeedSheet,
                         onStopPlayback = onStopPlayback,
                         onClickPlayer = {}
@@ -382,7 +386,7 @@ fun EpisodeScreen(
                                         )
                                     }
 
-                                    // Download Button / Status
+                                    // Download Status
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         if (isDownloading) {
                                             Row(
@@ -510,3 +514,5 @@ private fun ExpandableEpisodeDescription(
         }
     }
 }
+
+

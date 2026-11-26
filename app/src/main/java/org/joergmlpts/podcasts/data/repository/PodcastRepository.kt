@@ -34,7 +34,11 @@ const val maxUpdatesInParallel = 6 // do not update more than this many podcasts
 class PodcastRepository(
     private val context: Context,
     private val podcastDao: PodcastDao,
-    private val episodeDao: EpisodeDao
+    private val episodeDao: EpisodeDao,
+    // Reads the length of audio this app has just written to disk, so an episode's row can carry the
+    // real figure instead of whatever the feed's <itunes:duration> claimed. An interface so the
+    // download path can be tested without a real media container.
+    private val durationProbe: AudioDurationProbe = MediaExtractorDurationProbe(),
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -181,6 +185,19 @@ class PodcastRepository(
 
                 val positionMs = existingEp?.playbackPositionMs ?: 0L
                 val isPlayed = existingEp?.isPlayed ?: false
+                // Keep the audio analysis: it describes the episode's audio, which a feed
+                // refresh does not change.
+                val audioSegments = existingEp?.audioSegments
+
+                // A duration already on the device is worth keeping over the feed's when the feed says
+                // nothing about this episode, or when the audio it describes is still on this disk -
+                // there the stored figure was measured from the bytes, and re-reading the feed must not
+                // undo that measurement.
+                val storedDuration: Pair<String, Long>? = if (existingEp != null && existingEp.durationSec > 0L && (ep.durationSec == 0L || isDownloaded)) {
+                    existingEp.duration to existingEp.durationSec
+                } else {
+                    null
+                }
 
                 ep.copy(
                     podcastId = targetPodcastId,
@@ -188,7 +205,10 @@ class PodcastRepository(
                     localFilePath = localPath,
                     downloadProgress = progress,
                     playbackPositionMs = positionMs,
-                    isPlayed = isPlayed
+                    isPlayed = isPlayed,
+                    audioSegments = audioSegments,
+                    duration = storedDuration?.first ?: ep.duration,
+                    durationSec = storedDuration?.second ?: ep.durationSec,
                 )
             }
 
@@ -261,11 +281,38 @@ class PodcastRepository(
 
             val localPath = targetFile.absolutePath
             episodeDao.updateDownloadStatus(episode.id, true, localPath, 100)
+            // The feed's <itunes:duration> is a publisher's claim, and it is missing or wrong often
+            // enough that the episode's strip and its ad-skip ranges get drawn against a length the
+            // file does not have. Those bytes are on disk now, so measure them and store that.
+            applyMeasuredDuration(episode.id, localPath)
             Result.success(localPath)
         } catch (e: Exception) {
             Log.e("PodcastRepo", "Download failed for ${episode.title}", e)
             Result.failure(e)
         }
+    }
+
+    /**
+     * Replaces [episodeId]'s duration with the one measured from [localPath].
+     *
+     * Silent when the probe cannot read a length: "unknown" is no evidence that the episode is empty,
+     * and the feed's figure is the best estimate left. Runs after the download is recorded, so a slow
+     * demux never delays the "Downloaded" badge, and it never fails one: a duration this device cannot
+     * read is worth logging, not worth throwing away the file that was just fetched.
+     */
+    private suspend fun applyMeasuredDuration(episodeId: String, localPath: String) {
+        val durationUs = durationProbe.durationUs(localPath)
+        if (durationUs <= 0L) return
+        // Rounded to the nearest second rather than floored: a demuxer that reports 1836.6s for an
+        // episode the feed calls 30:37 should not make the label and the measurement disagree.
+        val durationSec = (durationUs + 500_000L) / 1_000_000L
+        if (durationSec <= 0L) return
+
+        episodeDao.updateMeasuredDuration(
+            episodeId = episodeId,
+            duration = RssParser.formatDurationPretty(durationSec),
+            durationSec = durationSec,
+        )
     }
 
     suspend fun deleteLocalDownload(episode: EpisodeEntity) = withContext(Dispatchers.IO) {
@@ -276,6 +323,11 @@ class PodcastRepository(
             }
         }
         episodeDao.updateDownloadStatus(episode.id, false, null, 0)
+        // The bitmap describes the audio that was just thrown away. Left on the row it would keep drawing
+        // the episode's strip and offering Skip Ads jumps into a file that is no longer there, and a later
+        // re-download is not guaranteed to be the same bytes, so the analysis cannot be trusted to still
+        // apply. It goes with the file.
+        episodeDao.clearAudioSegments(episode.id)
     }
 
     private suspend fun fetchFeedBodyWithRetry(request: Request): String {

@@ -37,8 +37,20 @@ interface EpisodeDao {
     @Query("UPDATE episodes SET isDownloaded = :downloaded, localFilePath = :filePath, downloadProgress = :progress WHERE id = :episodeId")
     suspend fun updateDownloadStatus(episodeId: String, downloaded: Boolean, filePath: String?, progress: Int = if (downloaded) 100 else 0)
 
+    // Both columns describe the same length: `durationSec` is what the strip, the ad-skip ranges and
+    // the analysis work in, `duration` is that figure rendered for the episode list. They are written
+    // together so a row can never show one and play against the other.
+    @Query("UPDATE episodes SET duration = :duration, durationSec = :durationSec WHERE id = :episodeId")
+    suspend fun updateMeasuredDuration(episodeId: String, duration: String, durationSec: Long)
+
     @Query("UPDATE episodes SET playbackPositionMs = :position, isPlayed = :isPlayed WHERE id = :episodeId")
     suspend fun updatePlaybackPosition(episodeId: String, position: Long, isPlayed: Boolean)
+
+    @Query("UPDATE episodes SET audioSegments = :segments WHERE id = :episodeId")
+    suspend fun updateAudioSegments(episodeId: String, segments: ByteArray)
+
+    @Query("UPDATE episodes SET audioSegments = NULL WHERE id = :episodeId")
+    suspend fun clearAudioSegments(episodeId: String)
 
     @Query("DELETE FROM episodes WHERE podcastId = :podcastId")
     suspend fun deleteEpisodesByPodcast(podcastId: String)

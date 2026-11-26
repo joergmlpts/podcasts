@@ -1,0 +1,19 @@
+YAMNet audio event classifier (yamnet.tflite, yamnet_labels.json)
+
+Copyright 2021 Google LLC — original model published at https://tfhub.dev/google/yamnet/1
+Downloaded from the public Apache-2.0 mirror https://huggingface.co/thelou1s/yamnet
+yamnet.tflite is the classification graph export (lite-model_yamnet_classification_tflite_1.tflite,
+4.1 MB): one static audio window in, one 521-class score vector out. The other export
+(lite-model_yamnet_tflite_1.tflite) uses dynamic-sized tensors, which LiteRT delegates cannot run.
+yamnet_labels.json is labels_yamnet.txt (521 AudioSet class names).
+
+Licensed under the Apache License, Version 2.0. You may obtain a copy of the license at
+https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the
+License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+either express or implied. See the License for the specific language governing permissions
+and limitations under the License.
+
+The model predicts AudioSet event classes. Inference runs entirely on the device; no audio
+is uploaded anywhere.

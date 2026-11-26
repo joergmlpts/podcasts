@@ -57,6 +57,8 @@ fun PodcastGridScreen(
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
     onForward30s: () -> Unit,
+    onSkipAds: () -> Unit,
+    onSeekTo: (positionMs: Long) -> Unit,
     onOpenSpeedSheet: () -> Unit,
     onStopPlayback: () -> Unit,
     onPodcastClick: (String) -> Unit,
@@ -131,6 +133,8 @@ fun PodcastGridScreen(
                         onTogglePlayPause = onTogglePlayPause,
                         onRewind15s = onRewind15s,
                         onForward30s = onForward30s,
+                        onSkipAds = onSkipAds,
+                        onSeekTo = onSeekTo,
                         onOpenSpeedSheet = onOpenSpeedSheet,
                         onStopPlayback = onStopPlayback,
                         onClickPlayer = {

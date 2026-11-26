@@ -222,7 +222,12 @@ object RssParser {
         }
     }
 
-    private fun formatDurationPretty(seconds: Long): String {
+    /**
+     * Renders a length in seconds the way the episode list shows it, and is the inverse of
+     * [parseDurationToSeconds] so a duration can be read from a feed, measured from the downloaded
+     * audio, and written back to the same column without a second formatter to keep in sync.
+     */
+    fun formatDurationPretty(seconds: Long): String {
         if (seconds <= 0) return "Audio"
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60

@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
                         app = app,
                         onPlayEpisode = { episode, podcast ->
                             playerManager.playEpisode(episode, podcast)
+                            app.startLiveAnalysis(episode)
                         }
                     )
                 }
@@ -78,8 +79,13 @@ fun PodcastsNavigation(
                 onTogglePlayPause = { app.playerManager.togglePlayPause() },
                 onRewind15s = { app.playerManager.rewind15s() },
                 onForward30s = { app.playerManager.forward30s() },
+                onSkipAds = { app.playerManager.skipAds() },
+                onSeekTo = { positionMs -> app.playerManager.seekTo(positionMs) },
                 onOpenSpeedSheet = { showSpeedSheet = true },
-                onStopPlayback = { app.playerManager.stopPlayback() },
+                onStopPlayback = {
+                    app.stopLiveAnalysis()
+                    app.playerManager.stopPlayback()
+                },
                 onPodcastClick = { podcastId ->
                     navController.navigate("episode/$podcastId")
                 }
@@ -92,7 +98,10 @@ fun PodcastsNavigation(
         ) { backStackEntry ->
             val podcastId = backStackEntry.arguments?.getString("podcastId") ?: ""
             val episodeViewModel: EpisodeViewModel = viewModel(
-                factory = EpisodeViewModel.Factory(podcastId, app.repository)
+                factory = EpisodeViewModel.Factory(
+                    podcastId,
+                    app.repository,
+                )
             )
 
             EpisodeScreen(
@@ -101,8 +110,13 @@ fun PodcastsNavigation(
                 onTogglePlayPause = { app.playerManager.togglePlayPause() },
                 onRewind15s = { app.playerManager.rewind15s() },
                 onForward30s = { app.playerManager.forward30s() },
+                onSkipAds = { app.playerManager.skipAds() },
+                onSeekTo = { positionMs -> app.playerManager.seekTo(positionMs) },
                 onOpenSpeedSheet = { showSpeedSheet = true },
-                onStopPlayback = { app.playerManager.stopPlayback() },
+                onStopPlayback = {
+                    app.stopLiveAnalysis()
+                    app.playerManager.stopPlayback()
+                },
                 onPlayEpisode = onPlayEpisode,
                 onNavigateBack = { navController.popBackStack() }
             )

@@ -52,8 +52,8 @@ class PodcastGridViewModel(
     private var searchJob: Job? = null
 
     init {
-        // Implicit Launch Refresh: implicitly executed on cold start/app launch after 2 seconds delay
-        viewModelScope.launch {
+        // TEMP-TEST: launch refresh disabled so it cannot re-add seeded episodes on its own
+        if (false) viewModelScope.launch {
             delay(2000.milliseconds)
             _isRefreshing.value = true
             try {

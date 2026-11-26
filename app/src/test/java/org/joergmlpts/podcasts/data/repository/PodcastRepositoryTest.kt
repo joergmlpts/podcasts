@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.File
+import java.net.ServerSocket
 
 class PodcastRepositoryTest {
 
@@ -59,7 +60,7 @@ class PodcastRepositoryTest {
     }
 
     @Test
-    fun refreshPodcast_whenPodcastExistsAndSyncs_marksPodcastAsRead() = runTest {
+    fun refreshPodcast_neverClearsTheNewEpisodesIndicatorItself() = runTest {
         val podcast = PodcastEntity(
             id = "pod-123",
             title = "Test Pod",
@@ -76,6 +77,8 @@ class PodcastRepositoryTest {
         repository.refreshPodcast("pod-123")
 
         coVerify { podcastDao.getPodcastById("pod-123") }
+        // Clearing the indicator is the episode screen's decision, not the repository's.
+        coVerify(exactly = 0) { podcastDao.markPodcastAsRead(any()) }
     }
 
     @Test
@@ -118,7 +121,8 @@ class PodcastRepositoryTest {
             duration = "30:00",
             durationSec = 1800L,
             isDownloaded = true,
-            localFilePath = episodeFile.absolutePath
+            localFilePath = episodeFile.absolutePath,
+            audioSegments = byteArrayOf(0b01010101.toByte())
         )
 
         val repository = PodcastRepository(context, podcastDao, episodeDao)
@@ -127,6 +131,59 @@ class PodcastRepositoryTest {
 
         assert(!episodeFile.exists())
         coVerify { episodeDao.updateDownloadStatus("ep-999", downloaded = false, filePath = null, progress = 0) }
+        // The analysis describes the audio that was just deleted, so it is deleted with it.
+        coVerify { episodeDao.clearAudioSegments("ep-999") }
+    }
+
+    @Test
+    fun downloadEpisode_replacesTheFeedDurationWithTheOneMeasuredFromTheFile() = runTest {
+        val server = LoopbackFileServer()
+        // The feed claims 30:00; reading the bytes this device just stored says 30:36.6.
+        val repository = PodcastRepository(context, podcastDao, episodeDao, FixedProbe(1_836_600_000L))
+        val episode = EpisodeEntity(
+            id = "ep-777",
+            podcastId = "pod-1",
+            title = "Episode 777",
+            description = "Desc",
+            pubDate = 1000L,
+            audioUrl = server.url,
+            duration = "30:00",
+            durationSec = 1800L,
+        )
+
+        val result = repository.downloadEpisode(episode) { }
+
+        assert(result.isSuccess)
+        assert(File(result.getOrThrow()).exists())
+        coVerify { episodeDao.updateDownloadStatus("ep-777", downloaded = true, filePath = any(), progress = 100) }
+        // Both columns move together: the label the list shows and the figure the strip is drawn against.
+        coVerify { episodeDao.updateMeasuredDuration("ep-777", "30:37", 1837L) }
+        server.close()
+    }
+
+    @Test
+    fun downloadEpisode_keepsTheFeedDurationWhenTheFileCannotBeMeasured() = runTest {
+        val server = LoopbackFileServer()
+        val repository = PodcastRepository(context, podcastDao, episodeDao, FixedProbe(0L))
+        val episode = EpisodeEntity(
+            id = "ep-778",
+            podcastId = "pod-1",
+            title = "Episode 778",
+            description = "Desc",
+            pubDate = 1000L,
+            audioUrl = server.url,
+            duration = "30:00",
+            durationSec = 1800L,
+        )
+
+        val result = repository.downloadEpisode(episode) { }
+
+        // "This device could not read a length" is no evidence the episode is empty, and it is no
+        // reason to throw away a file that was fetched successfully.
+        assert(result.isSuccess)
+        coVerify { episodeDao.updateDownloadStatus("ep-778", downloaded = true, filePath = any(), progress = 100) }
+        coVerify(exactly = 0) { episodeDao.updateMeasuredDuration(any(), any(), any()) }
+        server.close()
     }
 
     @Test
@@ -161,5 +218,42 @@ class PodcastRepositoryTest {
         repository.initializeAndSeedIfNeeded()
 
         coVerify { podcastDao.deletePodcast("pod-2") }
+    }
+}
+
+/** Reports a fixed length, standing in for a demuxer this JVM cannot run. */
+private class FixedProbe(private val microseconds: Long) : AudioDurationProbe {
+    override fun durationUs(path: String): Long = microseconds
+}
+
+/**
+ * Serves a short body over a loopback socket so the repository's own OkHttpClient has something real
+ * to download, without the test reaching for a network it may not have.
+ */
+private class LoopbackFileServer(private val payload: ByteArray = ByteArray(4096)) {
+    private val server = ServerSocket(0)
+    val url = "http://127.0.0.1:${server.localPort}/episode.mp3"
+
+    init {
+        val header = "HTTP/1.1 200 OK\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n"
+        Thread {
+            try {
+                while (true) {
+                    val socket = server.accept()
+                    socket.outputStream.use { output ->
+                        output.write(header.toByteArray())
+                        output.write(payload)
+                        output.flush()
+                    }
+                    socket.close()
+                }
+            } catch (_: Exception) {
+                // The test closed the server.
+            }
+        }.start()
+    }
+
+    fun close() {
+        server.close()
     }
 }

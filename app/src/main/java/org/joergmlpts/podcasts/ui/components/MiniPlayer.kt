@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,12 +34,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import org.joergmlpts.podcasts.R
+import org.joergmlpts.podcasts.data.ai.AdSkip
+import org.joergmlpts.podcasts.data.ai.findAdSkip
+import org.joergmlpts.podcasts.data.ai.MUSIC_BIT
+import org.joergmlpts.podcasts.data.ai.SecondRange
+import org.joergmlpts.podcasts.data.ai.SegmentBitmapBuilder
+import org.joergmlpts.podcasts.data.ai.SPEECH_BIT
+import org.joergmlpts.podcasts.data.local.EpisodeEntity
+import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.playback.PlayerUiState
+import org.joergmlpts.podcasts.ui.theme.PodcastsTheme
 
 @Composable
 fun MiniPlayer(
@@ -46,6 +61,8 @@ fun MiniPlayer(
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
     onForward30s: () -> Unit,
+    onSkipAds: () -> Unit,
+    onSeekTo: (positionMs: Long) -> Unit,
     onOpenSpeedSheet: () -> Unit,
     onStopPlayback: () -> Unit,
     onClickPlayer: () -> Unit,
@@ -216,6 +233,237 @@ fun MiniPlayer(
                     )
                 }
             }
+
+            // The audio close-up: the five minutes before and after the playhead, sliding sideways
+            // as playback advances. A tap seeks - left of the playhead rewinds, right of it forwards.
+            // The player's own copy of the segments is used rather than the episode row, because an
+            // analysis started at play time keeps publishing a fuller bitmap into it as it works.
+            val audioSegments = playerState.audioSegments
+            if ((audioSegments != null) && audioSegments.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                AudioSegmentScroller(
+                    segments = audioSegments,
+                    durationSec = episode.durationSec,
+                    positionMs = playerState.currentPositionMs,
+                    onSeekTo = onSeekTo,
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    covered = playerState.audioCoverage,
+                )
+
+                // Skip Ads sits under the strip because it is the strip's actionable half: the colours
+                // show where the music is, this jumps over it. It only exists while the player has
+                // something to skip, which is the player's decision, not this component's.
+                val adSkip = playerState.adSkip
+                if (adSkip != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SkipAdsButton(
+                        adSkip = adSkip,
+                        // The pill says how much audio the jump clears, which is measured from the
+                        // playhead rather than from the break: the window's last music second can be
+                        // well ahead of the first one.
+                        positionSec = (playerState.currentPositionMs / 1000L).toInt(),
+                        // Ending an episode is the stop action the close button already uses, so the
+                        // while-playing analysis is stopped along with the audio.
+                        onClick = {
+                            if (adSkip is AdSkip.EndEpisode) onStopPlayback() else onSkipAds()
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    )
+                }
+            }
         }
+    }
+}
+
+/**
+ * The Skip Ads pill: what the button will do is spelled out in its detail line, because the same button
+ * means two different things. Over an ad break it names where the listener lands and how much that saves;
+ * when the rest of the episode is music it says the episode is being ended, which is not a skip at all.
+ */
+@Composable
+private fun SkipAdsButton(
+    adSkip: AdSkip,
+    positionSec: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val breakAhead = adSkip as? AdSkip.AdBreakAhead
+    val label = stringResource(R.string.skip_ads_label)
+    val detail =
+        if (breakAhead != null) {
+            stringResource(
+                R.string.skip_ads_detail,
+                formatEpisodeTime(breakAhead.resumeSecond),
+                formatEpisodeTime(breakAhead.resumeSecond - positionSec),
+            )
+        } else {
+            stringResource(R.string.skip_ads_ends_episode)
+        }
+    // The Canvas-free equivalent of the strip's own description: a screen reader gets the action, not
+    // the icon's name.
+    val description =
+        if (breakAhead != null) {
+            stringResource(
+                R.string.skip_ads_description,
+                formatEpisodeTime(breakAhead.resumeSecond),
+            )
+        } else {
+            stringResource(R.string.skip_ads_end_description)
+        }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .semantics { contentDescription = description },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.SkipNext,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                )
+            }
+        }
+    }
+}
+
+/** How long the synthetic episode behind the previews is: twenty minutes, enough to scroll the strip. */
+private const val PREVIEW_EPISODE_SEC = 1200
+
+/**
+ * A synthetic bitmap for the previews: speech throughout except a music stretch from [musicStartSec]
+ * up to [musicEndSec].
+ *
+ * The previews run the real [findAdSkip] over this rather than hand-writing an [AdSkip], so what is drawn
+ * is what the player would actually offer at that position.
+ */
+private fun previewSegments(musicStartSec: Int, musicEndSec: Int): ByteArray {
+    val builder = SegmentBitmapBuilder(speechIndices = intArrayOf(0), musicIndices = intArrayOf(1))
+    for (second in 0 until PREVIEW_EPISODE_SEC) {
+        val code = if ((second >= musicStartSec) && (second < musicEndSec)) MUSIC_BIT else SPEECH_BIT
+        builder.mark(second, code)
+    }
+    return builder.build()
+}
+
+private val previewPodcast =
+    PodcastEntity(
+        id = "preview-podcast",
+        title = "Preview Podcast",
+        author = "Preview Author",
+        description = "",
+        feedUrl = "",
+        imageUrl = "",
+    )
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun MiniPlayerAdBreakPreview() {
+    PodcastsTheme {
+        val segments = previewSegments(musicStartSec = 900, musicEndSec = 960)
+        MiniPlayer(
+            playerState =
+                PlayerUiState(
+                    currentEpisode =
+                        EpisodeEntity(
+                            id = "preview-episode",
+                            podcastId = previewPodcast.id,
+                            title = "An episode with an ad break",
+                            description = "",
+                            pubDate = 0L,
+                            audioUrl = "",
+                            duration = "20:00",
+                            durationSec = PREVIEW_EPISODE_SEC.toLong(),
+                            isDownloaded = true,
+                        ),
+                    currentPodcast = previewPodcast,
+                    isPlaying = true,
+                    currentPositionMs = 700_000L,
+                    totalDurationMs = PREVIEW_EPISODE_SEC * 1000L,
+                    audioSegments = segments,
+                    audioCoverage = listOf(SecondRange(0, SecondRange.TO_END_OF_EPISODE)),
+                    adSkip =
+                        findAdSkip(
+                            segments = segments,
+                            positionSec = 700,
+                            durationSec = PREVIEW_EPISODE_SEC,
+                        ),
+                ),
+            onTogglePlayPause = {},
+            onRewind15s = {},
+            onForward30s = {},
+            onSkipAds = {},
+            onSeekTo = {},
+            onOpenSpeedSheet = {},
+            onStopPlayback = {},
+            onClickPlayer = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun MiniPlayerEndEpisodePreview() {
+    PodcastsTheme {
+        // The last hundred seconds are music: no break in the window hands over to a minute of clear
+        // audio, so the button ends the episode instead of skipping into the outro.
+        val segments = previewSegments(musicStartSec = 1100, musicEndSec = PREVIEW_EPISODE_SEC)
+        MiniPlayer(
+            playerState =
+                PlayerUiState(
+                    currentEpisode =
+                        EpisodeEntity(
+                            id = "preview-episode",
+                            podcastId = previewPodcast.id,
+                            title = "An episode that ends on music",
+                            description = "",
+                            pubDate = 0L,
+                            audioUrl = "",
+                            duration = "20:00",
+                            durationSec = PREVIEW_EPISODE_SEC.toLong(),
+                            isDownloaded = true,
+                        ),
+                    currentPodcast = previewPodcast,
+                    isPlaying = true,
+                    currentPositionMs = 1_000_000L,
+                    totalDurationMs = PREVIEW_EPISODE_SEC * 1000L,
+                    audioSegments = segments,
+                    audioCoverage = listOf(SecondRange(0, SecondRange.TO_END_OF_EPISODE)),
+                    adSkip =
+                        findAdSkip(
+                            segments = segments,
+                            positionSec = 1_000,
+                            durationSec = PREVIEW_EPISODE_SEC,
+                        ),
+                ),
+            onTogglePlayPause = {},
+            onRewind15s = {},
+            onForward30s = {},
+            onSkipAds = {},
+            onSeekTo = {},
+            onOpenSpeedSheet = {},
+            onStopPlayback = {},
+            onClickPlayer = {},
+        )
     }
 }

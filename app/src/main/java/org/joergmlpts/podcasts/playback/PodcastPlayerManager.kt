@@ -13,6 +13,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
+import org.joergmlpts.podcasts.data.ai.AdSkip
+import org.joergmlpts.podcasts.data.ai.SecondRange
+import org.joergmlpts.podcasts.data.ai.findAdSkip
 import org.joergmlpts.podcasts.data.local.EpisodeEntity
 import org.joergmlpts.podcasts.data.local.PodcastEntity
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +38,17 @@ data class PlayerUiState(
     val isBuffering: Boolean = false,
     val currentPositionMs: Long = 0L,
     val totalDurationMs: Long = 0L,
-    val playbackSpeed: Float = 1.0f
+    val playbackSpeed: Float = 1.0f,
+    // Per-second speech/music codes for the playing episode: the stored bitmap, or the partial one a
+    // while-playing analysis has produced so far. A ByteArray in a data class compares by reference,
+    // which is what lets every publish reach the UI.
+    val audioSegments: ByteArray? = null,
+    // Which seconds of [audioSegments] are real: everything outside is still being classified, and
+    // the player's strip leaves it blank rather than guessing.
+    val audioCoverage: List<SecondRange> = emptyList(),
+    // What the Skip Ads button would do right now, or null when there is no button to show. Derived from
+    // the two fields above and the playhead, and republished whenever any of them moves.
+    val adSkip: AdSkip? = null,
 )
 
 class PodcastPlayerManager(private val context: Context) {
@@ -127,10 +140,18 @@ class PodcastPlayerManager(private val context: Context) {
             .setMediaMetadata(metadata)
             .build()
 
+        val storedSegments = episode.audioSegments
         _uiState.value = _uiState.value.copy(
             currentEpisode = episode,
             currentPodcast = podcast,
-            currentPositionMs = episode.playbackPositionMs
+            currentPositionMs = episode.playbackPositionMs,
+            audioSegments = storedSegments,
+            audioCoverage =
+                if (storedSegments?.isNotEmpty() == true) {
+                    listOf(SecondRange(0, SecondRange.TO_END_OF_EPISODE))
+                } else {
+                    emptyList()
+                },
         )
 
         controller.setMediaItem(mediaItem)
@@ -140,6 +161,7 @@ class PodcastPlayerManager(private val context: Context) {
         controller.playbackParameters = PlaybackParameters(_uiState.value.playbackSpeed)
         controller.prepare()
         controller.play()
+        recomputeAdSkip()
     }
 
     fun togglePlayPause() {
@@ -154,6 +176,8 @@ class PodcastPlayerManager(private val context: Context) {
     fun seekTo(positionMs: Long) {
         mediaController?.seekTo(positionMs)
         _uiState.value = _uiState.value.copy(currentPositionMs = positionMs)
+        // A seek can be a skip: the break just jumped over must not still be on offer.
+        recomputeAdSkip()
     }
 
     fun rewind15s() {
@@ -167,6 +191,65 @@ class PodcastPlayerManager(private val context: Context) {
         val duration = mediaController?.duration ?: 0L
         val target = if (duration > 0) (current + 30_000L).coerceAtMost(duration) else current + 30_000L
         seekTo(target)
+    }
+
+    /** Where the playhead is, in seconds, for a while-playing analysis that follows the listener. */
+    fun positionSec(): Int = (_uiState.value.currentPositionMs / 1000L).toInt()
+
+    /** Publishes the partial bitmap a while-playing analysis has produced, for the player's strip. */
+    fun updateAudioSegments(segments: ByteArray, covered: List<SecondRange>) {
+        _uiState.value = _uiState.value.copy(audioSegments = segments, audioCoverage = covered)
+        // Coverage is what gates the skip button, so a newly classified stretch can unlock it.
+        recomputeAdSkip()
+    }
+
+    /**
+     * Presses Skip Ads: jumps to the first second of the clear stretch after the break.
+     *
+     * The `EndEpisode` variant is deliberately not handled here. The player's button routes that to the
+     * existing stop action, which also stops the while-playing analysis - doing it here would leave the
+     * decoder running on an episode nobody is listening to any more.
+     */
+    fun skipAds() {
+        val resumeSecond =
+            (_uiState.value.adSkip as? AdSkip.AdBreakAhead)?.resumeSecond ?: return
+        seekTo(resumeSecond * 1000L)
+    }
+
+    /**
+     * Republishes which Skip Ads action, if any, is available at the playhead.
+     *
+     * Called wherever the playhead or the bitmap moves, so the button appears as soon as a break comes within
+     * the lookahead and disappears once the listener is past it.
+     */
+    private fun recomputeAdSkip() {
+        val state = _uiState.value
+        if (state.currentEpisode == null) return
+
+        val segments = state.audioSegments
+        if ((segments == null) || segments.isEmpty()) {
+            if (state.adSkip != null) _uiState.value = state.copy(adSkip = null)
+            return
+        }
+
+        // The player knows the real duration once the item is loaded; the feed's figure is the fallback.
+        val durationSec =
+            if (state.totalDurationMs > 0) {
+                (state.totalDurationMs / 1000L).toInt()
+            } else {
+                state.currentEpisode.durationSec.toInt()
+            }
+
+        _uiState.value =
+            state.copy(
+                adSkip =
+                    findAdSkip(
+                        segments = segments,
+                        positionSec = (state.currentPositionMs / 1000L).toInt(),
+                        durationSec = durationSec,
+                        covered = state.audioCoverage,
+                    ),
+            )
     }
 
     fun setSpeed(speed: Float) {
@@ -193,6 +276,9 @@ class PodcastPlayerManager(private val context: Context) {
                         totalDurationMs = dur.coerceAtLeast(0L)
                     )
                 }
+                // The lookahead is relative to the playhead, so a break the listener is walking towards
+                // has to be re-found as they walk, not only when they seek or the analysis publishes.
+                recomputeAdSkip()
                 delay(500.milliseconds)
             }
         }

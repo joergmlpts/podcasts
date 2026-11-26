@@ -32,6 +32,8 @@ class EpisodeViewModelTest {
     private val podcastFlow = MutableStateFlow<PodcastEntity?>(null)
     private val episodesFlow = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
+    private fun newViewModel(): EpisodeViewModel = EpisodeViewModel(podcastId, repository)
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -46,7 +48,7 @@ class EpisodeViewModelTest {
 
     @Test
     fun deleteDialog_openAndClose_updatesState() = runTest {
-        val viewModel = EpisodeViewModel(podcastId, repository)
+        val viewModel = newViewModel()
 
         assertFalse(viewModel.showDeleteDialog.value)
 
@@ -59,7 +61,7 @@ class EpisodeViewModelTest {
 
     @Test
     fun confirmDeletePodcast_deletesPodcastAndInvokesCallback() = runTest {
-        val viewModel = EpisodeViewModel(podcastId, repository)
+        val viewModel = newViewModel()
         viewModel.openDeleteDialog()
 
         var callbackCalled = false
@@ -92,7 +94,7 @@ class EpisodeViewModelTest {
             Result.success("/path/to/file.mp3")
         }
 
-        val viewModel = EpisodeViewModel(podcastId, repository)
+        val viewModel = newViewModel()
 
         viewModel.downloadEpisode(episode)
         advanceUntilIdle()
@@ -116,7 +118,7 @@ class EpisodeViewModelTest {
             localFilePath = "/path/to/file.mp3"
         )
 
-        val viewModel = EpisodeViewModel(podcastId, repository)
+        val viewModel = newViewModel()
 
         viewModel.deleteDownloadedEpisode(episode)
         advanceUntilIdle()
@@ -125,10 +127,10 @@ class EpisodeViewModelTest {
     }
 
     @Test
-    fun refreshPodcast_callsRepositoryRefreshPodcast() = runTest {
+    fun refreshPodcast_marksPodcastAsReadSoGridCardStopsAnimating() = runTest {
         coEvery { repository.refreshPodcast(podcastId) } returns Result.success(mockk(relaxed = true))
 
-        val viewModel = EpisodeViewModel(podcastId, repository)
+        val viewModel = newViewModel()
 
         assertFalse(viewModel.isRefreshing.value)
 
@@ -136,6 +138,26 @@ class EpisodeViewModelTest {
         advanceUntilIdle()
 
         coVerify { repository.refreshPodcast(podcastId) }
+        coVerify { repository.markPodcastAsRead(podcastId) }
         assertFalse(viewModel.isRefreshing.value)
     }
+
+    @Test
+    fun refreshPodcast_whenRefreshFails_stillMarksPodcastAsRead() = runTest {
+        // Reading this podcast's episodes answers the indicator even when the feed could not be
+        // reached: the refresh announced nothing new, and a pulse left by an earlier update has
+        // already been looked at.
+        coEvery { repository.refreshPodcast(podcastId) } returns Result.failure(
+            IllegalArgumentException("Network unavailable")
+        )
+
+        val viewModel = newViewModel()
+
+        viewModel.refreshPodcast()
+        advanceUntilIdle()
+
+        coVerify { repository.markPodcastAsRead(podcastId) }
+        assertFalse(viewModel.isRefreshing.value)
+    }
+
 }

@@ -16,9 +16,24 @@ Episodes can be played either after downloading them for offline use or by strea
 
 You can pause, resume, speed up, slow down, skip ahead 30 seconds, or rewind 15 seconds.
 
+## Skip Ads
+
+The "Skip Ahead" button is mainly used to skip ads. Podcast listeners are well aware that the content they enjoy is paid for by ads. However, listeners are rarely grateful for ads and tend to skip them.
+
+
+This podcast app offers a "Skip Ads" button that skips to the end of an ad block. This feature is based on the observation that ad blocks are often separated by music and that the ads themselves can contain background music.
+
+
+The app classifies each second of downloaded episodes as either speech or music. Once an episode's audio has been classified, the player uses that information to skip the ads. A "Skip Ads" button appears under the strip whenever the next five minutes of audio contain any music or speech with music under it.
+
 ## Build Instructions
 
-The app can be built using Android Studio. A file named `debug.keystore` is expected in the top-level directory. This file can be created with a command like the following:
+The app can be built using Android Studio. A file named `debug.keystore` is expected in the top-level directory. Another keystore can be used by changing line
+```
+           storeFile = file("${rootDir}/debug.keystore")
+
+```
+in file `app/build.gradle.kts`. Alternatively, the expected keystore can be created with a command like the following:
 
 ```
 keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000
