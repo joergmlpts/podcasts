@@ -24,7 +24,11 @@ The "Skip Ahead" button is mainly used to skip ads. Podcast listeners are well a
 This podcast app offers a "Skip Ads" button that skips to the end of an ad block. This feature is based on the observation that ad blocks are often separated by music and that the ads themselves can contain background music.
 
 
-The app classifies each second of downloaded episodes as either speech or music. Once an episode's audio has been classified, the player uses that information to skip the ads. A "Skip Ads" button appears under the strip whenever the next five minutes of audio contain any music or speech with music under it.
+The app classifies each second of downloaded episodes as either speech or music. Once an episode's audio has been classified, the player uses that information to skip the ads. A "Skip Ads" button appears whenever the next five minutes of audio contain any music or speech with music under it.
+
+![skipads.png](/screenshots/skipads.png)
+
+The "Skip Ads" button is not available when podcastds are streamed. Podcasts need to be downloaded in order to classify audio.
 
 ## Build Instructions
 
