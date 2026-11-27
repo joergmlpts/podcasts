@@ -36,7 +36,8 @@ class PodcastSearchApi(private val client: OkHttpClient) {
                 return@withContext Result.failure(Exception("Search failed with HTTP ${response.code}"))
             }
 
-            val body = response.body?.string() ?: return@withContext Result.success(emptyList())
+            val body = response.body.string()
+            if (body.isBlank()) return@withContext Result.success(emptyList())
             val json = JSONObject(body)
             val resultsArray = json.optJSONArray("results") ?: return@withContext Result.success(emptyList())
 
@@ -61,7 +62,7 @@ class PodcastSearchApi(private val client: OkHttpClient) {
                         imageUrl = artwork,
                         genre = genre,
                         trackCount = trackCount,
-                    )
+                    ),
                 )
             }
 

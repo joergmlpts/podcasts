@@ -43,7 +43,7 @@ class PodcastRepository(
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
-        .followRedirects(true)
+        .followRedirects(followRedirects = true)
         .build()
 
     private val searchApi = PodcastSearchApi(client)
@@ -137,9 +137,9 @@ class PodcastRepository(
             val existingEpisodeIds = episodeDao.getEpisodeIdsForPodcast(targetPodcastId).toSet()
 
             var hasNewEpisodes = existingPodcast?.hasNewEpisodes ?: false
-            val newEpisodes = episodes.filter { !existingEpisodeIds.contains(it.id) }
+            val unseenEpisodeIds = episodes.map(EpisodeEntity::id) - existingEpisodeIds
 
-            if ((!isInitialSeed) && newEpisodes.isNotEmpty() && (existingPodcast != null)) {
+            if ((!isInitialSeed) && unseenEpisodeIds.isNotEmpty() && (existingPodcast != null)) {
                 hasNewEpisodes = true
             }
 
@@ -147,16 +147,16 @@ class PodcastRepository(
                 id = targetPodcastId,
                 hasNewEpisodes = hasNewEpisodes,
                 lastRefreshedAt = System.currentTimeMillis(),
-                episodeCount = episodes.size
+                episodeCount = episodes.size,
             )
 
-            val existingEpisodesMap = episodeDao.getEpisodesForPodcastList(targetPodcastId).associateBy { it.id }
+            val existingEpisodesMap = episodeDao.getEpisodesForPodcastList(targetPodcastId).associateBy(EpisodeEntity::id)
 
             val episodesToSave = episodes.map { ep ->
                 val targetEpId = ep.id
                 val existingEp = existingEpisodesMap[targetEpId]
 
-                val (isDownloaded, localPath, progress) = if (existingEp != null && existingEp.isDownloaded) {
+                val (isDownloaded, localPath, progress) = if ((existingEp != null) && existingEp.isDownloaded) {
                     if (!existingEp.localFilePath.isNullOrBlank() && File(existingEp.localFilePath).exists()) {
                         Triple(true, existingEp.localFilePath, existingEp.downloadProgress)
                     } else {
@@ -176,7 +176,7 @@ class PodcastRepository(
                 // nothing about this episode, or when the audio it describes is still on this disk -
                 // there the stored figure was measured from the bytes, and re-reading the feed must not
                 // undo that measurement.
-                val storedDuration: Pair<String, Long>? = if (existingEp != null && existingEp.durationSec > 0L && (ep.durationSec == 0L || isDownloaded)) {
+                val storedDuration: Pair<String, Long>? = if ((existingEp != null) && (existingEp.durationSec > 0L) && ((ep.durationSec == 0L) || isDownloaded)) {
                     existingEp.duration to existingEp.durationSec
                 } else {
                     null
@@ -206,9 +206,9 @@ class PodcastRepository(
     }
 
     suspend fun refreshPodcast(podcastId: String): Result<PodcastEntity> = withContext(Dispatchers.IO) {
-        val podcast = podcastDao.getPodcastById(podcastId)
+        val feedUrl = podcastDao.getPodcastById(podcastId)?.feedUrl
             ?: return@withContext Result.failure(IllegalArgumentException("Podcast not found: $podcastId"))
-        val result = syncFeedUrl(podcast.feedUrl, isInitialSeed = false)
+        val result = syncFeedUrl(feedUrl, isInitialSeed = false)
         if (result.isSuccess) {
             Result.success(result.getOrThrow())
         } else {
@@ -242,7 +242,7 @@ class PodcastRepository(
                 return@withContext Result.failure(Exception("Failed download ${response.code}"))
             }
 
-            val body = response.body ?: return@withContext Result.failure(Exception("Null body"))
+            val body = response.body
             val totalBytes = body.contentLength()
             var downloadedBytes = 0L
 
@@ -263,7 +263,12 @@ class PodcastRepository(
             }
 
             val localPath = targetFile.absolutePath
-            episodeDao.updateDownloadStatus(episode.id, true, localPath, 100)
+            episodeDao.updateDownloadStatus(
+                episodeId = episode.id,
+                downloaded = true,
+                filePath = localPath,
+                progress = 100,
+            )
             // The feed's <itunes:duration> is a publisher's claim, and it is missing or wrong often
             // enough that the episode's strip and its ad-skip ranges get drawn against a length the
             // file does not have. Those bytes are on disk now, so measure them and store that.
@@ -305,7 +310,12 @@ class PodcastRepository(
                 file.delete()
             }
         }
-        episodeDao.updateDownloadStatus(episode.id, false, null, 0)
+        episodeDao.updateDownloadStatus(
+            episodeId = episode.id,
+            downloaded = false,
+            filePath = null,
+            progress = 0,
+        )
         // The bitmap describes the audio that was just thrown away. Left on the row it would keep drawing
         // the episode's strip and offering Skip Ads jumps into a file that is no longer there, and a later
         // re-download is not guaranteed to be the same bytes, so the analysis cannot be trusted to still
@@ -329,7 +339,11 @@ class PodcastRepository(
             if (!resp.isSuccessful) {
                 throw java.io.IOException("HTTP error ${resp.code}")
             }
-            resp.body?.string() ?: throw java.io.IOException("Empty feed body")
+            val body = resp.body.string()
+            if (body.isEmpty()) {
+                throw java.io.IOException("Empty feed body")
+            }
+            body
         }
     }
 }

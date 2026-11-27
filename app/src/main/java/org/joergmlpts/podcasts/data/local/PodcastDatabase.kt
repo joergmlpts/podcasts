@@ -76,10 +76,13 @@ abstract class PodcastDatabase : RoomDatabase() {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     PodcastDatabase::class.java,
-                    "mypodcasts_database.db"
+                    "mypodcasts_database.db",
                 )
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                .fallbackToDestructiveMigration()
+                // Last-resort safety net for a future version bump that ships without a migration:
+                // drop only the tables whose schema actually changed, so subscriptions and downloads
+                // survive a rebuild instead of the whole database going away.
+                .fallbackToDestructiveMigration(dropAllTables = false)
                 .build()
                 INSTANCE = instance
                 instance
