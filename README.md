@@ -28,7 +28,7 @@ The app classifies each second of downloaded episodes as either speech or music.
 
 ![skipads.png](/screenshots/skipads.png)
 
-The "Skip Ads" button is not available when podcastds are streamed. Podcasts need to be downloaded in order to classify audio.
+The "Skip Ads" button is not available when podcasts are streamed. Podcasts need to be downloaded in order to classify audio.
 
 ## Build Instructions
 
