@@ -149,13 +149,43 @@ class PodcastGridViewModelTest {
     }
 
     @Test
+    fun init_launchRefresh_waitsTwoSeconds_thenRefreshesAllFeeds() = runTest {
+        val viewModel = PodcastGridViewModel(repository)
+
+        // Nothing is fetched while the launch delay is still running.
+        advanceTimeBy(launchRefreshDelayMs - 1L)
+        coVerify(exactly = 0) { repository.refreshAllFeeds() }
+
+        advanceTimeBy(1)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.refreshAllFeeds() }
+        assertFalse(viewModel.isRefreshing.value)
+    }
+
+    @Test
+    fun init_launchRefresh_clearsIsRefreshing_whenRefreshCompletes() = runTest {
+        val viewModel = PodcastGridViewModel(repository)
+
+        advanceUntilIdle()
+
+        // The launch refresh flips the indicator inside a try/finally, so a finished read of every
+        // feed cannot leave the top bar spinning forever, and the manual refresh button is enabled
+        // again. (That the indicator is *on* during the read is checked on the device: a mocked feed
+        // read returns synchronously, so no unit test can catch that window.)
+        assertFalse(viewModel.isRefreshing.value)
+    }
+
+    @Test
     fun manualRefresh_callsRepositoryRefreshAllFeeds() = runTest {
         val viewModel = PodcastGridViewModel(repository)
-        advanceUntilIdle() // let init launch finish
+        advanceUntilIdle() // let the launch refresh finish
 
         viewModel.manualRefresh()
         advanceUntilIdle()
 
-        coVerify { repository.refreshAllFeeds() }
+        // One call from the launch refresh, one from the tap: an unqualified coVerify would pass
+        // even if the button did nothing, now that the launch refresh hits the same method.
+        coVerify(exactly = 2) { repository.refreshAllFeeds() }
     }
 }

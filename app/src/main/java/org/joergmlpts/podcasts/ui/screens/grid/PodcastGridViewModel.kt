@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
+const val launchRefreshDelayMs = 2_000L // how long the app waits after launch before re-reading every feed
+
 data class AddFeedDialogState(
     val isOpen: Boolean = false,
     val searchQuery: String = "",
@@ -52,12 +54,14 @@ class PodcastGridViewModel(
     private var searchJob: Job? = null
 
     init {
-        // TEMP-TEST: launch refresh disabled so it cannot re-add seeded episodes on its own
-        if (false) viewModelScope.launch {
-            delay(2000.milliseconds)
+        // Implicit Launch Refresh: on app launch, after a 2 second delay, every subscribed feed is
+        // re-read, so new episodes appear without the listener pressing the refresh button. The delay
+        // is what keeps the grid painting first and the network work after it.
+        viewModelScope.launch {
+            delay(launchRefreshDelayMs.milliseconds)
             _isRefreshing.value = true
             try {
-                repository.initializeAndSeedIfNeeded()
+                repository.refreshAllFeeds()
             } finally {
                 _isRefreshing.value = false
             }

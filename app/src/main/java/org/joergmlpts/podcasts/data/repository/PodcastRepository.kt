@@ -64,23 +64,6 @@ class PodcastRepository(
         return searchApi.searchPodcasts(query)
     }
 
-    suspend fun initializeAndSeedIfNeeded() = withContext(Dispatchers.IO) {
-        cleanupDuplicatePodcasts()
-        refreshAllFeeds()
-    }
-
-    private suspend fun cleanupDuplicatePodcasts() {
-        val podcasts = podcastDao.getAllPodcastsList()
-        val seenFeedUrls = mutableSetOf<String>()
-        for ((id, _, _, _, feedUrl) in podcasts) {
-            if (seenFeedUrls.contains(feedUrl)) {
-                podcastDao.deletePodcast(id)
-            } else {
-                seenFeedUrls.add(feedUrl)
-            }
-        }
-    }
-
     fun isNetworkAvailable(): Boolean {
         val connectivityManager = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager) ?: return true
         val activeNetwork = connectivityManager.activeNetwork ?: return false

@@ -185,40 +185,6 @@ class PodcastRepositoryTest {
         coVerify(exactly = 0) { episodeDao.updateMeasuredDuration(any(), any(), any()) }
         server.close()
     }
-
-    @Test
-    fun initializeAndSeedIfNeeded_cleansDuplicatePodcasts() = runTest {
-        val pod1 = PodcastEntity(
-            id = "pod-1",
-            title = "Podcast 1",
-            author = "Author",
-            description = "Desc",
-            feedUrl = "https://example.com/feed.xml",
-            imageUrl = "",
-            hasNewEpisodes = false,
-            lastRefreshedAt = 0L,
-            episodeCount = 10
-        )
-        val pod2Duplicate = PodcastEntity(
-            id = "pod-2",
-            title = "Podcast 1 Dup",
-            author = "Author",
-            description = "Desc",
-            feedUrl = "https://example.com/feed.xml",
-            imageUrl = "",
-            hasNewEpisodes = false,
-            lastRefreshedAt = 0L,
-            episodeCount = 10
-        )
-
-        coEvery { podcastDao.getAllPodcastsList() } returns listOf(pod1, pod2Duplicate)
-
-        val repository = PodcastRepository(context, podcastDao, episodeDao)
-
-        repository.initializeAndSeedIfNeeded()
-
-        coVerify { podcastDao.deletePodcast("pod-2") }
-    }
 }
 
 /** Reports a fixed length, standing in for a demuxer this JVM cannot run. */
