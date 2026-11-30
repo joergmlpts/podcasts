@@ -87,6 +87,13 @@ fun PodcastsNavigation(
                     app.playerManager.stopPlayback()
                 },
                 onPodcastClick = { podcastId ->
+                    // Leaving the grid drops its title filter, so coming back shows every subscription
+                    // again. Done on the way out rather than on the way back: the in-bar arrow, the
+                    // predictive back gesture and the three-button back key all return here, but only
+                    // the first of them runs a callback this app owns. Both ways of leaving the grid -
+                    // tapping a card and tapping the player's podcast avatar - come through this one
+                    // callback.
+                    gridViewModel.clearSearchQuery()
                     navController.navigate("episode/$podcastId")
                 }
             )

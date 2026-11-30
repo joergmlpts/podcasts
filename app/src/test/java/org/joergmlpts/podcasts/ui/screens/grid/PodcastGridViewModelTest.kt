@@ -6,6 +6,7 @@ import org.joergmlpts.podcasts.data.repository.PodcastRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,18 @@ class PodcastGridViewModelTest {
     private val repository: PodcastRepository = mockk(relaxed = true)
     private val testDispatcher: TestDispatcher = StandardTestDispatcher()
     private val allPodcastsFlow = MutableStateFlow<List<PodcastEntity>>(emptyList())
+
+    private fun podcastOf(id: String, title: String): PodcastEntity = PodcastEntity(
+        id = id,
+        title = title,
+        author = "Author",
+        description = "",
+        feedUrl = "https://example.com/$id/feed.xml",
+        imageUrl = "",
+        hasNewEpisodes = false,
+        lastRefreshedAt = 0L,
+        episodeCount = 0
+    )
 
     @Before
     fun setUp() {
@@ -187,5 +200,84 @@ class PodcastGridViewModelTest {
         // One call from the launch refresh, one from the tap: an unqualified coVerify would pass
         // even if the button did nothing, now that the launch refresh hits the same method.
         coVerify(exactly = 2) { repository.refreshAllFeeds() }
+    }
+
+    @Test
+    fun setSearchQuery_narrowsPodcastsToShowTitleMatches() = runTest {
+        allPodcastsFlow.value = listOf(
+            podcastOf("pod-1", "Fresh Air"),
+            podcastOf("pod-2", "The Android Show")
+        )
+        val viewModel = PodcastGridViewModel(repository)
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.podcasts.value.size)
+
+        viewModel.setSearchQuery("android")
+        advanceUntilIdle()
+
+        assertEquals(listOf("pod-2"), viewModel.podcasts.value.map { it.id })
+        assertEquals("android", viewModel.searchQuery.value)
+    }
+
+    @Test
+    fun setSearchQuery_whitespaceQuery_showsEveryPodcastAgain() = runTest {
+        allPodcastsFlow.value = listOf(
+            podcastOf("pod-1", "Fresh Air"),
+            podcastOf("pod-2", "The Android Show")
+        )
+        val viewModel = PodcastGridViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.setSearchQuery("fresh")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.podcasts.value.size)
+
+        // Clearing the box is the way back to the whole collection, so a whitespace-only query
+        // must filter nothing rather than nothing.
+        viewModel.setSearchQuery("   ")
+        advanceUntilIdle()
+        assertEquals(2, viewModel.podcasts.value.size)
+    }
+
+    @Test
+    fun clearSearchQuery_restoresEveryPodcast() = runTest {
+        allPodcastsFlow.value = listOf(
+            podcastOf("pod-1", "Fresh Air"),
+            podcastOf("pod-2", "The Android Show")
+        )
+        val viewModel = PodcastGridViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.setSearchQuery("android")
+        advanceUntilIdle()
+        assertEquals(listOf("pod-2"), viewModel.podcasts.value.map { it.id })
+
+        // Leaving the grid for a podcast's episode screen drops this screen's filter, so coming
+        // back shows every subscription.
+        viewModel.clearSearchQuery()
+        advanceUntilIdle()
+
+        assertEquals("", viewModel.searchQuery.value)
+        assertEquals(2, viewModel.podcasts.value.size)
+    }
+
+    @Test
+    fun setSearchQuery_neverConsultsEpisodeTitles() = runTest {
+        allPodcastsFlow.value = listOf(
+            podcastOf("pod-1", "Fresh Air"),
+            podcastOf("pod-2", "The Android Show")
+        )
+        val viewModel = PodcastGridViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.setSearchQuery("android")
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.podcasts.value.size)
+
+        // A show is matched on its own title alone: the grid filter never reads episodes, so a
+        // subscription whose episode names would hit but whose own name misses stays hidden.
+        verify(exactly = 0) { repository.getEpisodesForPodcast(any()) }
     }
 }

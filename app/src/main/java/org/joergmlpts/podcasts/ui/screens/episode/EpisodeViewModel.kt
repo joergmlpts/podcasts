@@ -6,10 +6,12 @@ import androidx.lifecycle.viewModelScope
 import org.joergmlpts.podcasts.data.local.EpisodeEntity
 import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.data.repository.PodcastRepository
+import org.joergmlpts.podcasts.ui.filterByTitle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,12 +27,24 @@ class EpisodeViewModel(
             initialValue = null
         )
 
-    val episodes: StateFlow<List<EpisodeEntity>> = repository.getEpisodesForPodcast(podcastId)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = emptyList()
-        )
+    // The title filter this screen is showing, and it starts empty: this view model is built anew
+    // for every visit to a podcast, so a search typed into the grid never leaks in here.
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    // Episodes whose title contains the filter. The database still returns the whole list newest
+    // first; filtering keeps that order, so the list reads the same with a search on as it does
+    // without one.
+    val episodes: StateFlow<List<EpisodeEntity>> = combine(
+        repository.getEpisodesForPodcast(podcastId),
+        _searchQuery,
+    ) { all, query ->
+        all.filterByTitle(query, EpisodeEntity::title)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
 
     private val _downloadingIds = MutableStateFlow<Map<String, Int>>(emptyMap())
     val downloadingIds: StateFlow<Map<String, Int>> = _downloadingIds.asStateFlow()
@@ -40,6 +54,10 @@ class EpisodeViewModel(
 
     private val _showDeleteDialog = MutableStateFlow(false)
     val showDeleteDialog: StateFlow<Boolean> = _showDeleteDialog.asStateFlow()
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
 
     fun refreshPodcast() {
         viewModelScope.launch {

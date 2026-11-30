@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -33,6 +34,17 @@ class EpisodeViewModelTest {
     private val episodesFlow = MutableStateFlow<List<EpisodeEntity>>(emptyList())
 
     private fun newViewModel(): EpisodeViewModel = EpisodeViewModel(podcastId, repository)
+
+    private fun episodeOf(id: String, title: String, pubDate: Long): EpisodeEntity = EpisodeEntity(
+        id = id,
+        podcastId = podcastId,
+        title = title,
+        description = "",
+        pubDate = pubDate,
+        audioUrl = "https://example.com/$id.mp3",
+        duration = "10:00",
+        durationSec = 600L,
+    )
 
     @Before
     fun setUp() {
@@ -160,4 +172,66 @@ class EpisodeViewModelTest {
         assertFalse(viewModel.isRefreshing.value)
     }
 
+    @Test
+    fun newEpisodeViewModel_startsWithNoFilterOfItsOwn() = runTest {
+        // A search typed into the grid must not leak in here: this screen shows everything until
+        // the listener types into its own box, and it is built anew for every visit.
+        val viewModel = newViewModel()
+
+        assertEquals("", viewModel.searchQuery.value)
+    }
+
+    @Test
+    fun setSearchQuery_narrowsEpisodesAndKeepsNewestFirst() = runTest {
+        episodesFlow.value = listOf(
+            episodeOf("ep-1", "Android part one", pubDate = 3000L),
+            episodeOf("ep-2", "Android part two", pubDate = 2000L),
+            episodeOf("ep-3", "Fresh Air", pubDate = 1000L),
+        )
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.episodes.value.size)
+
+        viewModel.setSearchQuery("ANDROID")
+        advanceUntilIdle()
+
+        // Matched anywhere in the title, ignoring case, and still in the database's newest-first
+        // order: a filter must not re-sort the list it trims.
+        assertEquals(listOf("ep-1", "ep-2"), viewModel.episodes.value.map { it.id })
+    }
+
+    @Test
+    fun setSearchQuery_blankQuery_showsEveryEpisodeAgain() = runTest {
+        episodesFlow.value = listOf(
+            episodeOf("ep-1", "Android part one", pubDate = 3000L),
+            episodeOf("ep-2", "Android part two", pubDate = 2000L),
+            episodeOf("ep-3", "Fresh Air", pubDate = 1000L),
+        )
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.setSearchQuery("fresh")
+        advanceUntilIdle()
+        assertEquals(listOf("ep-3"), viewModel.episodes.value.map { it.id })
+
+        viewModel.setSearchQuery("   ")
+        advanceUntilIdle()
+        assertEquals(3, viewModel.episodes.value.size)
+    }
+
+    @Test
+    fun setSearchQuery_matchingNothing_leavesAnEmptyListRatherThanTheWholeFeed() = runTest {
+        episodesFlow.value = listOf(
+            episodeOf("ep-1", "Android part one", pubDate = 3000L),
+            episodeOf("ep-2", "Android part two", pubDate = 2000L),
+        )
+        val viewModel = newViewModel()
+        advanceUntilIdle()
+
+        viewModel.setSearchQuery("no such title")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.episodes.value.isEmpty())
+    }
 }

@@ -72,6 +72,7 @@ import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.playback.PlayerUiState
 import org.joergmlpts.podcasts.ui.components.DeleteConfirmationDialog
 import org.joergmlpts.podcasts.ui.components.MiniPlayer
+import org.joergmlpts.podcasts.ui.components.TopBarSearchField
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -93,11 +94,13 @@ fun EpisodeScreen(
 ) {
     val podcast by viewModel.podcast.collectAsStateWithLifecycle()
     val episodes by viewModel.episodes.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val downloadingIds by viewModel.downloadingIds.collectAsStateWithLifecycle()
     val showDeleteDialog by viewModel.showDeleteDialog.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
 
     var isDescriptionExpanded by remember { mutableStateOf(false) }
+    var isSearchEntryOpen by remember { mutableStateOf(false) }
 
     val currentPod = podcast
 
@@ -131,6 +134,20 @@ fun EpisodeScreen(
                     }
                 },
                 actions = {
+                    // Title filter over this podcast's episodes, left of the refresh button. It
+                    // starts empty even when the grid was filtered on the way in.
+                    TopBarSearchField(
+                        query = searchQuery,
+                        isEntryOpen = isSearchEntryOpen,
+                        onOpenEntry = { isSearchEntryOpen = true },
+                        onQueryChange = { query -> viewModel.setSearchQuery(query) },
+                        onClearQuery = {
+                            isSearchEntryOpen = false
+                            viewModel.setSearchQuery("")
+                        },
+                        hint = "Filter episode titles",
+                    )
+
                     IconButton(
                         onClick = { viewModel.refreshPodcast() },
                         enabled = !isRefreshing
@@ -226,7 +243,14 @@ fun EpisodeScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "${episodes.size} episodes • Updated ${formatDate(currentPod.lastRefreshedAt)}",
+                                        text = if (searchQuery.isNotBlank()) {
+                                            // The total is the feed's own count, so the listener can
+                                            // tell a search is hiding episodes from a podcast that has
+                                            // plenty of them.
+                                            "${episodes.size} of ${currentPod.episodeCount} episodes • Updated ${formatDate(currentPod.lastRefreshedAt)}"
+                                        } else {
+                                            "${episodes.size} episodes • Updated ${formatDate(currentPod.lastRefreshedAt)}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -270,12 +294,29 @@ fun EpisodeScreen(
 
                     item {
                         Text(
-                            text = "EPISODES (${episodes.size})",
+                            text = if (searchQuery.isNotBlank()) {
+                                "EPISODES (${episodes.size}) matching \"$searchQuery\""
+                            } else {
+                                "EPISODES (${episodes.size})"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
                         )
+                    }
+
+                    if (episodes.isEmpty() && searchQuery.isNotBlank()) {
+                        // The podcast has episodes; the search is what emptied the list, so say so
+                        // rather than leaving a header over a blank page.
+                        item {
+                            Text(
+                                text = "No episodes here match \"$searchQuery\". Clear the search box above to see all of them.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                            )
+                        }
                     }
 
                     // Episodes strictly ordered descending by pubDate

@@ -6,12 +6,14 @@ import androidx.lifecycle.viewModelScope
 import org.joergmlpts.podcasts.data.api.PodcastSearchResult
 import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.data.repository.PodcastRepository
+import org.joergmlpts.podcasts.ui.filterByTitle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -31,12 +33,26 @@ class PodcastGridViewModel(
     private val repository: PodcastRepository
 ) : ViewModel() {
 
-    val podcasts: StateFlow<List<PodcastEntity>> = repository.allPodcasts
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = emptyList()
-        )
+    // The title filter this screen is showing. Blank means "no filter": the grid shows every
+    // subscription. It is deliberately this screen's own - a podcast's episode screen keeps a
+    // separate filter, and this one is dropped as soon as the listener leaves the grid for one.
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    // Subscriptions whose title contains the filter, in the database's alphabetical order. The
+    // Room query is untouched: the rows are already delivered as a complete list, so filtering is
+    // a pass over data that is in memory anyway, and it re-runs on every keystroke without another
+    // read of the database.
+    val podcasts: StateFlow<List<PodcastEntity>> = combine(
+        repository.allPodcasts,
+        _searchQuery,
+    ) { all, query ->
+        all.filterByTitle(query, PodcastEntity::title)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = emptyList()
+    )
 
     val downloadedPodcastIds: StateFlow<Set<String>> = repository.downloadedPodcastIds
         .stateIn(
@@ -78,6 +94,22 @@ class PodcastGridViewModel(
                 _isRefreshing.value = false
             }
         }
+    }
+
+    fun setSearchQuery(query: String) {
+        _searchQuery.value = query
+    }
+
+    /**
+     * Drops the title filter when the listener taps into a podcast's episode screen.
+     *
+     * Done on the way out rather than on the way back: the in-bar arrow, the predictive back
+     * gesture and the three-button back key all return to the grid, but only the first of them
+     * runs a callback this app owns. Clearing when the grid is left covers all three, so coming
+     * back always shows every subscription again.
+     */
+    fun clearSearchQuery() {
+        _searchQuery.value = ""
     }
 
     fun openAddDialog() {

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -37,6 +38,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -48,6 +52,7 @@ import org.joergmlpts.podcasts.playback.PlayerUiState
 import org.joergmlpts.podcasts.ui.components.AddPodcastDialog
 import org.joergmlpts.podcasts.ui.components.MiniPlayer
 import org.joergmlpts.podcasts.ui.components.PodcastCard
+import org.joergmlpts.podcasts.ui.components.TopBarSearchField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +69,12 @@ fun PodcastGridScreen(
     onPodcastClick: (String) -> Unit,
 ) {
     val podcasts by viewModel.podcasts.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val downloadedPodcastIds by viewModel.downloadedPodcastIds.collectAsStateWithLifecycle()
+
+    // The search box only stays on the bar while it holds a query or the listener has tapped the
+    // search icon to say they are about to type.
+    var isSearchEntryOpen by remember { mutableStateOf(false) }
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val addDialogState by viewModel.addDialogState.collectAsStateWithLifecycle()
 
@@ -94,6 +104,20 @@ fun PodcastGridScreen(
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
+                    // Title filter, left of the refresh button: an icon until there is something
+                    // to search for, a box from then on.
+                    TopBarSearchField(
+                        query = searchQuery,
+                        isEntryOpen = isSearchEntryOpen,
+                        onOpenEntry = { isSearchEntryOpen = true },
+                        onQueryChange = { query -> viewModel.setSearchQuery(query) },
+                        onClearQuery = {
+                            isSearchEntryOpen = false
+                            viewModel.setSearchQuery("")
+                        },
+                        hint = "Filter show titles",
+                    )
+
                     // Manual Refresh Button with rotating indicator
                     IconButton(
                         onClick = { viewModel.manualRefresh() },
@@ -159,6 +183,37 @@ fun PodcastGridScreen(
                     ) {
                         CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else if (searchQuery.isNotBlank()) {
+                    // Subscriptions exist, none of them match: saying "No Podcasts Yet" here would
+                    // send the listener to the + button for a problem they can solve by clearing the
+                    // box above.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "No Podcasts Match",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Nothing you are subscribed to has \"$searchQuery\" in its title. Clear the search box above to see all of them.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
