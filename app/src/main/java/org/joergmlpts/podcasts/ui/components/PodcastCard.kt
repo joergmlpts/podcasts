@@ -40,12 +40,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
 import org.joergmlpts.podcasts.data.local.PodcastEntity
+import org.joergmlpts.podcasts.ui.artworkModel
 
 @Composable
 fun PodcastCard(
     podcast: PodcastEntity,
+    artworkLoader: ImageLoader,
     hasDownloadedEpisodes: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -103,8 +106,9 @@ fun PodcastCard(
                 .clickable { onClick() }
         ) {
             SubcomposeAsyncImage(
-                model = podcast.imageUrl,
+                model = artworkModel(podcast.imageUrl),
                 contentDescription = podcast.title,
+                imageLoader = artworkLoader,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)

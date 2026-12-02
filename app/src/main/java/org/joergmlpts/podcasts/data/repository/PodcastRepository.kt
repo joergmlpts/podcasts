@@ -1,8 +1,6 @@
 package org.joergmlpts.podcasts.data.repository
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.util.Log
 import org.joergmlpts.podcasts.data.api.PodcastSearchApi
 import org.joergmlpts.podcasts.data.api.PodcastSearchResult
@@ -64,12 +62,7 @@ class PodcastRepository(
         return searchApi.searchPodcasts(query)
     }
 
-    fun isNetworkAvailable(): Boolean {
-        val connectivityManager = (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager) ?: return true
-        val activeNetwork = connectivityManager.activeNetwork ?: return false
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
+    fun isNetworkAvailable(): Boolean = context.isNetworkAvailable()
 
     suspend fun refreshAllFeeds() = withContext(Dispatchers.IO) {
         if (!isNetworkAvailable()) {

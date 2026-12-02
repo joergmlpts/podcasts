@@ -53,12 +53,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import org.joergmlpts.podcasts.data.api.PodcastSearchResult
+import org.joergmlpts.podcasts.ui.artworkModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddPodcastDialog(
+    artworkLoader: ImageLoader,
     searchQuery: String,
     isSearching: Boolean,
     searchResults: List<PodcastSearchResult>,
@@ -225,8 +228,9 @@ fun AddPodcastDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     AsyncImage(
-                                        model = result.imageUrl,
+                                        model = artworkModel(result.imageUrl),
                                         contentDescription = result.title,
+                                        imageLoader = artworkLoader,
                                         modifier = Modifier
                                             .size(56.dp)
                                             .clip(RoundedCornerShape(8.dp)),

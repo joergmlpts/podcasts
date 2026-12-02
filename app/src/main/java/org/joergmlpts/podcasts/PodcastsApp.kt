@@ -3,11 +3,13 @@ package org.joergmlpts.podcasts
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import coil.ImageLoader
 import org.joergmlpts.podcasts.data.ai.EpisodeAudioAnalyzer
 import org.joergmlpts.podcasts.data.local.EpisodeEntity
 import org.joergmlpts.podcasts.data.local.PodcastDatabase
 import org.joergmlpts.podcasts.data.repository.PodcastRepository
 import org.joergmlpts.podcasts.playback.PodcastPlayerManager
+import org.joergmlpts.podcasts.ui.newArtworkLoader
 
 class PodcastsApp : Application() {
 
@@ -27,6 +29,15 @@ class PodcastsApp : Application() {
     lateinit var audioAnalyzer: EpisodeAudioAnalyzer
         private set
 
+    /**
+     * The one Coil loader every cover in the app is drawn with, so a show's artwork is fetched once
+     * and its bytes shared by the grid, the episode list, the player and the add dialog. The
+     * configuration behind it - [newArtworkLoader] - is what keeps artwork on screen when the
+     * connection drops.
+     */
+    lateinit var artworkLoader: ImageLoader
+        private set
+
     /** The episode whose audio is being classified alongside playback, so it can be stopped. */
     private var liveAnalysisEpisodeId: String? = null
 
@@ -44,6 +55,7 @@ class PodcastsApp : Application() {
             context = this,
             episodeDao = database.episodeDao(),
         )
+        artworkLoader = newArtworkLoader()
     }
 
     /**

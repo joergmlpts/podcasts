@@ -66,10 +66,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import org.joergmlpts.podcasts.data.local.EpisodeEntity
 import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.playback.PlayerUiState
+import org.joergmlpts.podcasts.ui.artworkModel
 import org.joergmlpts.podcasts.ui.components.DeleteConfirmationDialog
 import org.joergmlpts.podcasts.ui.components.MiniPlayer
 import org.joergmlpts.podcasts.ui.components.TopBarSearchField
@@ -81,6 +83,7 @@ import java.util.Locale
 @Composable
 fun EpisodeScreen(
     viewModel: EpisodeViewModel,
+    artworkLoader: ImageLoader,
     playerState: PlayerUiState,
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
@@ -184,6 +187,7 @@ fun EpisodeScreen(
                         .padding(12.dp)
                 ) {
                     MiniPlayer(
+                        artworkLoader = artworkLoader,
                         playerState = playerState,
                         onTogglePlayPause = onTogglePlayPause,
                         onRewind15s = onRewind15s,
@@ -222,8 +226,9 @@ fun EpisodeScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 AsyncImage(
-                                    model = currentPod.imageUrl,
+                                    model = artworkModel(currentPod.imageUrl),
                                     contentDescription = currentPod.title,
+                                    imageLoader = artworkLoader,
                                     modifier = Modifier
                                         .size(100.dp)
                                         .clip(RoundedCornerShape(12.dp)),

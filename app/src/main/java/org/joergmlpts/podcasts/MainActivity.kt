@@ -75,6 +75,7 @@ fun PodcastsNavigation(
 
             PodcastGridScreen(
                 viewModel = gridViewModel,
+                artworkLoader = app.artworkLoader,
                 playerState = playerState,
                 onTogglePlayPause = { app.playerManager.togglePlayPause() },
                 onRewind15s = { app.playerManager.rewind15s() },
@@ -113,6 +114,7 @@ fun PodcastsNavigation(
 
             EpisodeScreen(
                 viewModel = episodeViewModel,
+                artworkLoader = app.artworkLoader,
                 playerState = playerState,
                 onTogglePlayPause = { app.playerManager.togglePlayPause() },
                 onRewind15s = { app.playerManager.rewind15s() },

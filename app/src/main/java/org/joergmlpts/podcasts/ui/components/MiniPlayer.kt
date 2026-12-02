@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.ImageLoader
 import coil.compose.AsyncImage
 import org.joergmlpts.podcasts.R
 import org.joergmlpts.podcasts.data.ai.AdSkip
@@ -53,10 +55,13 @@ import org.joergmlpts.podcasts.data.ai.SPEECH_BIT
 import org.joergmlpts.podcasts.data.local.EpisodeEntity
 import org.joergmlpts.podcasts.data.local.PodcastEntity
 import org.joergmlpts.podcasts.playback.PlayerUiState
+import org.joergmlpts.podcasts.ui.artworkModel
+import org.joergmlpts.podcasts.ui.newArtworkLoader
 import org.joergmlpts.podcasts.ui.theme.PodcastsTheme
 
 @Composable
 fun MiniPlayer(
+    artworkLoader: ImageLoader,
     playerState: PlayerUiState,
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
@@ -135,8 +140,9 @@ fun MiniPlayer(
             ) {
                 // Cover Art
                 AsyncImage(
-                    model = podcast?.imageUrl,
+                    model = artworkModel(podcast?.imageUrl),
                     contentDescription = episode.title,
+                    imageLoader = artworkLoader,
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(8.dp)),
@@ -382,6 +388,7 @@ private fun MiniPlayerAdBreakPreview() {
     PodcastsTheme {
         val segments = previewSegments(musicStartSec = 900, musicEndSec = 960)
         MiniPlayer(
+            artworkLoader = LocalContext.current.newArtworkLoader(),
             playerState =
                 PlayerUiState(
                     currentEpisode =
@@ -429,6 +436,7 @@ private fun MiniPlayerEndEpisodePreview() {
         // audio, so the button ends the episode instead of skipping into the outro.
         val segments = previewSegments(musicStartSec = 1100, musicEndSec = PREVIEW_EPISODE_SEC)
         MiniPlayer(
+            artworkLoader = LocalContext.current.newArtworkLoader(),
             playerState =
                 PlayerUiState(
                     currentEpisode =

@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.ImageLoader
 import org.joergmlpts.podcasts.playback.PlayerUiState
 import org.joergmlpts.podcasts.ui.components.AddPodcastDialog
 import org.joergmlpts.podcasts.ui.components.MiniPlayer
@@ -58,6 +59,7 @@ import org.joergmlpts.podcasts.ui.components.TopBarSearchField
 @Composable
 fun PodcastGridScreen(
     viewModel: PodcastGridViewModel,
+    artworkLoader: ImageLoader,
     playerState: PlayerUiState,
     onTogglePlayPause: () -> Unit,
     onRewind15s: () -> Unit,
@@ -153,6 +155,7 @@ fun PodcastGridScreen(
                         .padding(12.dp)
                 ) {
                     MiniPlayer(
+                        artworkLoader = artworkLoader,
                         playerState = playerState,
                         onTogglePlayPause = onTogglePlayPause,
                         onRewind15s = onRewind15s,
@@ -255,6 +258,7 @@ fun PodcastGridScreen(
                         val hasDownloads = downloadedPodcastIds.contains(podcast.id) || downloadedPodcastIds.contains(podcast.feedUrl)
                         PodcastCard(
                             podcast = podcast,
+                            artworkLoader = artworkLoader,
                             hasDownloadedEpisodes = hasDownloads,
                             onClick = {
                                 viewModel.onPodcastClicked(podcast.id)
@@ -268,6 +272,7 @@ fun PodcastGridScreen(
             // Discover & Add Podcast BottomSheet / Dialog
             if (addDialogState.isOpen) {
                 AddPodcastDialog(
+                    artworkLoader = artworkLoader,
                     searchQuery = addDialogState.searchQuery,
                     isSearching = addDialogState.isSearching,
                     searchResults = addDialogState.searchResults,
